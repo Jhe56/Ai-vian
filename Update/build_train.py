@@ -67,8 +67,10 @@ class Train_DF():
     def add_paths(self):
         self.embed_df['recording_path'] = self.embed_df.apply(self.get_path, axis=1)
 
-    def get_embedding(self, yamnet_model, row):
+    def trim_silence():
+        pass
 
+    def get_embedding(self, yamnet_model, row):
         waveform, _ = librosa.load(row['recording_path'], sr=16000, mono=True)
         _, embedding, _ = yamnet_model(waveform)
         return embedding.numpy()
