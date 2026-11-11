@@ -2,8 +2,8 @@ import librosa
 import pandas as pd
 import tensorflow as tf
 import kagglehub
-from clean_df import AZ_DF
-from data import get_dataset_path
+from aivian.clean_df import AZ_DF
+from aivian.data import get_dataset_path
 
 class Train_DF():
     def __init__(self):
