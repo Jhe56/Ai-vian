@@ -7,7 +7,7 @@ wheels/
 *.egg-info
 
 # Updates/Unecessary for public viewing
-*Update_*
+*Update*
 
 # Private/Sensitive
 *.env
@@ -21,3 +21,5 @@ wheels/
 *Pract*
 
 *pkl*
+
+*draft*
