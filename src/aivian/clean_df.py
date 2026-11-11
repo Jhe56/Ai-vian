@@ -1,5 +1,5 @@
 from __future__ import annotations
-from data import get_csv_paths
+from aivian.data import get_csv_paths
 import pandas as pd
 import numpy as np
 import re

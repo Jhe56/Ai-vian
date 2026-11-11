@@ -5,9 +5,14 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "joblib>=1.6.0",
     "kagglehub>=1.0.2",
+    "librosa>=1.0.0",
+    "matplotlib>=3.11.2",
     "pandas>=3.0.6",
+    "scikit-learn>=1.9.1",
     "seaborn>=0.13.2",
+    "tensorflow>=2.21.0",
 ]
 
 [dependency-groups]
