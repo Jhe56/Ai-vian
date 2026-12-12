@@ -4,42 +4,61 @@ import tensorflow as tf
 import kagglehub
 from aivian.clean_df import AZ_DF
 from aivian.data import get_dataset_path
+import numpy as np
+
+yamnet_classes = pd.read_csv("yamnet_classes.csv")
+BIRD_NAMES = [
+    "Bird", "Bird vocalization, bird call, bird song", "Chirp, tweet", "Squawk",
+    "Pigeon, dove", "Coo", "Crow", "Caw", "Owl", "Hoot", "Animal", "Wild animals", #raven recordings tend to lose frames as their deeper calls are treated as animal or wild_animal sounds
+    "Duck", "Quack", "Goose", "Honk",          # so Canada Goose isn't filtered out
+]
+
+BIRD_IDX = yamnet_classes.loc[yamnet_classes["display_name"].isin(BIRD_NAMES), "index"].to_numpy()
+SILENCE_IDX = int(yamnet_classes.loc[yamnet_classes["display_name"] == "Silence", "index"].iloc[0])
+FRAME_HOP_S = 0.48      # YAMNet starts a new 0.96 s frame every 0.48 s
+FALLBACK_K = 3          # if no frame passes, keep this clip's top 3 frames
 
 class Train_DF():
+
     def __init__(self):
+        """init function calls a cleaner to get us our clean a-z xeno canto dataset
+        as well as call our get_dataset_path to find the local path to our cache/kagglehub folders"""
         cleaner = AZ_DF()
         self.az_df = cleaner.get_az()
-        self.embed_df = None
+        self.df = None
         self.roots = {"A-M": get_dataset_path("A-M"), "N-Z": get_dataset_path("N-Z")}
 
     def get_embedding_df(self):
+        """orchestra function that applies filters, builds our recording directory, and the actual train data"""
         self.sf_sac_filter()
         self.min_50_trim()
         self.add_paths()
-        self.add_embeddings()
+        self.add_train_data()
 
-        return self.embed_df
+        return self.df
 
-    def save_embedding_as_pickle(self, pkl_name="./embed_df.pkl"):
-        self.embed_df.to_pickle(pkl_name) #saves pickle to local dir
+    def save_embedding_as_pickle(self, pkl_name="./df.pkl"):
+        self.df.to_pickle(pkl_name) #saves pickle to local dir
 
-    def get_embedding_from_pickle(self, pkl_name="./embed_df.pkl"):
-        self.embed_df = pd.read_pickle(pkl_name)  #loads pickle from local dir
+    def get_embedding_from_pickle(self, pkl_name="./df.pkl"):
+        self.df = pd.read_pickle(pkl_name)  #loads pickle from local dir
 
     def sf_sac_filter(self):
+        """applies regional filters from sf-sac to df"""
         df = self.az_df
 
         in_region = df["latitude"].between(37.2, 39.8) & df["longitude"].between(-123.0, -119.5)
         region_species = df.loc[in_region, "ebird_code"].unique()
 
-        self.embed_df = df[df["ebird_code"].isin(region_species) & (df["rating"] >= 3.5)]
+        self.df = df[df["ebird_code"].isin(region_species) & (df["rating"] >= 3.5)]
 
     def min_50_trim(self):
-        eligible = self.embed_df[(self.embed_df["sampling_rate_hz"] >= 16000)]
+        """of the eligible birds, chooses species with at least 50 unique recordings"""
+        eligible = self.df[(self.df["sampling_rate_hz"] >= 16000)]
 
-        counts = eligible["ebird_code"].value_counts()                  # changed: count eligible
+        counts = eligible["ebird_code"].value_counts()
         keep = counts[counts >= 50].index
-        eligible = eligible[eligible["ebird_code"].isin(keep)]         # changed: filter eligible
+        eligible = eligible[eligible["ebird_code"].isin(keep)]
 
         selected_df = (
             eligible
@@ -55,9 +74,10 @@ class Train_DF():
             .reset_index(drop=True)
         )
 
-        self.embed_df = selected_df
+        self.df = selected_df
 
     def get_path(self, row):
+        """add_path helper"""
         split = "A-M" if row["ebird_code"][0].lower() <= "m" else "N-Z"
         
         recording_path = f"{split}/{row['ebird_code']}/{row['filename']}"
@@ -65,18 +85,30 @@ class Train_DF():
         return self.roots[split] / recording_path
     
     def add_paths(self):
-        self.embed_df['recording_path'] = self.embed_df.apply(self.get_path, axis=1)
+        """builds e-bird/bird recording path"""
+        self.df['recording_path'] = self.df.apply(self.get_path, axis=1)
 
-    def trim_silence():
-        pass
-
-    def get_embedding(self, yamnet_model, row):
+    def select_bird_frames(self, score_threshold=0.3):
+        """returns embeddings of key bird frames"""
+        value = scores[:, BIRD_IDX].max(axis=1)          # strongest bird class per frame
+        raw = value >= score_threshold
+        
+        if raw.any():
+            return raw, raw, False
+        keep = np.zeros(n, bool)                             # fallback: best few frames
+        keep[np.argsort(value)[-FALLBACK_K:]] = True
+        return keep, raw, True
+    
+    def get_scores_embeddings(self, yamnet_model, row):
+        """runs yamnet model on recoring loaded from recording path and returns scores and embeddings of each frame
+        helper to add_train_data"""
         waveform, _ = librosa.load(row['recording_path'], sr=16000, mono=True)
-        _, embedding, _ = yamnet_model(waveform)
-        return embedding.numpy()
+        scores, embedding, _ = yamnet_model(waveform)
+        return scores.numpy(), embedding.numpy()
 
-    def add_embeddings(self):
+    def add_train_data(self):
+        """loads yamnet model to run in helper: get_scores_embeddings and appendd to return df"""
         yamnet_path = kagglehub.model_download("google/yamnet/tensorFlow2/yamnet")
         yamnet = tf.saved_model.load(yamnet_path)
         
-        self.embed_df['embedding'] = self.embed_df.apply(lambda row: self.get_embedding(yamnet, row), axis=1)
+        self.df['frame_scores'], self.df['all_embeds'] = zip(*self.df.apply(lambda row: self.get_scores_embeddings(yamnet, row), axis=1))

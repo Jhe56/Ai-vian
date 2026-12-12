@@ -57,6 +57,7 @@ class AZ_DF():
         return float(negative.group()) if negative else np.nan
 
     def parse_time(self, xc_df):
+        """pandas get time isn't functionable here because of the varying entries of time"""
         parts = xc_df['time'].str.extract(
             r'^\s*0*(\d{1,2})\s*[;:.h]\s*(\d{2})(?::\d{2})?\s*(am|pm)?\s*$', flags=re.IGNORECASE)
 
@@ -67,7 +68,6 @@ class AZ_DF():
         ampm = parts[2].str.lower()
         hours = hours.where(~((ampm == 'pm') & (hours < 12)), hours + 12)   # 7:30 pm -> 19:30
         hours = hours.where(~((ampm == 'am') & (hours == 12)), 0)       # 12:15 am -> 00:15
-
 
         hours = hours.where(hours != 24, 0)
 
