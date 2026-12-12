@@ -16,7 +16,7 @@ BIRD_NAMES = [
 BIRD_IDX = yamnet_classes.loc[yamnet_classes["display_name"].isin(BIRD_NAMES), "index"].to_numpy()
 SILENCE_IDX = int(yamnet_classes.loc[yamnet_classes["display_name"] == "Silence", "index"].iloc[0])
 FRAME_HOP_S = 0.48      # YAMNet starts a new 0.96 s frame every 0.48 s
-FALLBACK_K = 3          # if no frame passes, keep this clip's top 3 frames
+FALLBACK_K = 3          # if no frame passes bird scoring, keep this clip's top 3 frames
 
 class Train_DF():
 
@@ -88,16 +88,22 @@ class Train_DF():
         """builds e-bird/bird recording path"""
         self.df['recording_path'] = self.df.apply(self.get_path, axis=1)
 
-    def select_bird_frames(self, score_threshold=0.3):
-        """returns embeddings of key bird frames"""
-        value = scores[:, BIRD_IDX].max(axis=1)          # strongest bird class per frame
+    def select_frames(self, row, score_threshold=0.3):
+        """Return (this clip's bird-frame embeddings, raw bird mask for cadence)."""
+        scores = row["frame_scores"]            # (n_frames, 521)
+        embeds = row["all_embeds"]              # (n_frames, 1024), same rows as scores
+        n = len(scores)
+
+        value = scores[:, BIRD_IDX].max(axis=1)
         raw = value >= score_threshold
-        
+
         if raw.any():
-            return raw, raw, False
-        keep = np.zeros(n, bool)                             # fallback: best few frames
-        keep[np.argsort(value)[-FALLBACK_K:]] = True
-        return keep, raw, True
+            keep = raw
+        else:
+            keep = np.zeros(n, bool)            # fallback: best few frames
+            keep[np.argsort(value)[-FALLBACK_K:]] = True
+
+        return embeds[keep], raw                # filter applied here
     
     def get_scores_embeddings(self, yamnet_model, row):
         """runs yamnet model on recoring loaded from recording path and returns scores and embeddings of each frame
@@ -112,3 +118,4 @@ class Train_DF():
         yamnet = tf.saved_model.load(yamnet_path)
         
         self.df['frame_scores'], self.df['all_embeds'] = zip(*self.df.apply(lambda row: self.get_scores_embeddings(yamnet, row), axis=1))
+        self.df['bird_frames'], self.df['mask'] = zip(*self.df.apply(lambda row: self.select_frames(row), axis=1))
