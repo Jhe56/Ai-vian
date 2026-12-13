@@ -97,6 +97,8 @@ class Train_DF():
         value = scores[:, BIRD_IDX].max(axis=1)
         raw = value >= score_threshold
 
+        # raw:  frames that passed the bird test (used for cadence; never changed)
+        # keep: frames to pool; same as raw, unless nothing passed (then top 3)
         if raw.any():
             keep = raw
         else:
@@ -112,6 +114,42 @@ class Train_DF():
         scores, embedding, _ = yamnet_model(waveform)
         return scores.numpy(), embedding.numpy()
 
+    def pool_embeds(self, row):
+        """pools our embedding data into a form that we can train scikit learn models on"""
+        to_pool = row['bird_frames']
+        mean_pool = np.mean(to_pool, axis=0)
+        std_pool = np.std(to_pool, axis=0)
+
+        return mean_pool, std_pool
+
+    def get_cadence(self, row):
+        """returns our cadence features"""
+        if not row['mask'].any():
+            bird_to_frame = 0
+            bouts_ps = 0
+            avg_bird = 0
+            avg_gap = 0
+            return bird_to_frame, bouts_ps, avg_bird, avg_gap
+        
+        mask = row['mask'].astype(int)          # True/False -> 1/0
+        clip_len = len(mask) * FRAME_HOP_S      # clip length in seconds
+
+        # bout edges (written with Claude): a start is where 0 turns to 1, an end is where 1 turns to 0
+        starts = np.flatnonzero(np.diff(np.r_[0, mask]) == 1)
+        ends = np.flatnonzero(np.diff(np.r_[mask, 0]) == -1)
+
+        #fraction of frame that's bird
+        bird_to_frame = row['bird_frames'].shape[0]/row['all_embeds'].shape[0]
+        #bouts (runs of bird frames there are, divided by the clip length in seconds) per second
+        bouts_ps = len(starts) / clip_len
+        #avg bout len
+        avg_bird = ((ends - starts + 1) * FRAME_HOP_S).mean()
+        #avg gap len
+        gaps = (starts[1:] - ends[:-1] - 1) * FRAME_HOP_S
+        avg_gap = gaps.mean() if len(gaps) else 0   # one bout means no gaps
+
+        return bird_to_frame, bouts_ps, avg_bird, avg_gap
+
     def add_train_data(self):
         """loads yamnet model to run in helper: get_scores_embeddings and appendd to return df"""
         yamnet_path = kagglehub.model_download("google/yamnet/tensorFlow2/yamnet")
@@ -119,3 +157,5 @@ class Train_DF():
         
         self.df['frame_scores'], self.df['all_embeds'] = zip(*self.df.apply(lambda row: self.get_scores_embeddings(yamnet, row), axis=1))
         self.df['bird_frames'], self.df['mask'] = zip(*self.df.apply(lambda row: self.select_frames(row), axis=1))
+        self.df['mean_pooling'], self.df['std_pooling'] = zip(*self.df.apply(lambda row: self.pool_embeds(row), axis=1))
+        self.df['bird_to_frames'], self.df['bouts_ps'], self.df['avg_bout len'], self.df['avg_gap'] = zip(*self.df.apply(lambda row: self.get_cadence(row), axis=1))
