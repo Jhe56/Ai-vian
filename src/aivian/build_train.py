@@ -5,8 +5,9 @@ import kagglehub
 from aivian.clean_df import AZ_DF
 from aivian.data import get_dataset_path
 import numpy as np
+from pathlib import Path
 
-yamnet_classes = pd.read_csv("yamnet_classes.csv")
+yamnet_classes = pd.read_csv(Path(__file__).parent / "yamnet_classes.csv")
 BIRD_NAMES = [
     "Bird", "Bird vocalization, bird call, bird song", "Chirp, tweet", "Squawk",
     "Pigeon, dove", "Coo", "Crow", "Caw", "Owl", "Hoot", "Animal", "Wild animals", #raven recordings tend to lose frames as their deeper calls are treated as animal or wild_animal sounds
@@ -14,7 +15,6 @@ BIRD_NAMES = [
 ]
 
 BIRD_IDX = yamnet_classes.loc[yamnet_classes["display_name"].isin(BIRD_NAMES), "index"].to_numpy()
-SILENCE_IDX = int(yamnet_classes.loc[yamnet_classes["display_name"] == "Silence", "index"].iloc[0])
 FRAME_HOP_S = 0.48      # YAMNet starts a new 0.96 s frame every 0.48 s
 FALLBACK_K = 3          # if no frame passes bird scoring, keep this clip's top 3 frames
 
@@ -108,7 +108,7 @@ class Train_DF():
         return embeds[keep], raw                # filter applied here
     
     def get_scores_embeddings(self, yamnet_model, row):
-        """runs yamnet model on recoring loaded from recording path and returns scores and embeddings of each frame
+        """runs yamnet model on recording loaded from recording path and returns scores and embeddings of each frame
         helper to add_train_data"""
         waveform, _ = librosa.load(row['recording_path'], sr=16000, mono=True)
         scores, embedding, _ = yamnet_model(waveform)
@@ -151,11 +151,11 @@ class Train_DF():
         return bird_to_frame, bouts_ps, avg_bird, avg_gap
 
     def add_train_data(self):
-        """loads yamnet model to run in helper: get_scores_embeddings and appendd to return df"""
+        """loads yamnet model to run in helper: get_scores_embeddings and append to return df"""
         yamnet_path = kagglehub.model_download("google/yamnet/tensorFlow2/yamnet")
         yamnet = tf.saved_model.load(yamnet_path)
         
         self.df['frame_scores'], self.df['all_embeds'] = zip(*self.df.apply(lambda row: self.get_scores_embeddings(yamnet, row), axis=1))
         self.df['bird_frames'], self.df['mask'] = zip(*self.df.apply(lambda row: self.select_frames(row), axis=1))
         self.df['mean_pooling'], self.df['std_pooling'] = zip(*self.df.apply(lambda row: self.pool_embeds(row), axis=1))
-        self.df['bird_to_frames'], self.df['bouts_ps'], self.df['avg_bout len'], self.df['avg_gap'] = zip(*self.df.apply(lambda row: self.get_cadence(row), axis=1))
+        self.df['bird_to_frames'], self.df['bouts_ps'], self.df['avg_bout_len'], self.df['avg_gap_len'] = zip(*self.df.apply(lambda row: self.get_cadence(row), axis=1))
