@@ -28,7 +28,7 @@ class Train_DF():
         self.df = None
         self.roots = {"A-M": get_dataset_path("A-M"), "N-Z": get_dataset_path("N-Z")}
 
-    def get_embedding_df(self):
+    def get_df(self):
         """orchestra function that applies filters, builds our recording directory, and the actual train data"""
         self.sf_sac_filter()
         self.min_50_trim()
