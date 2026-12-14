@@ -42,6 +42,7 @@ class Train_DF():
 
     def get_embedding_from_pickle(self, pkl_name="./df.pkl"):
         self.df = pd.read_pickle(pkl_name)  #loads pickle from local dir
+        return self.df
 
     def sf_sac_filter(self):
         """applies regional filters from sf-sac to df"""
