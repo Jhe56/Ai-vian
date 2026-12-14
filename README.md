@@ -1,5 +1,7 @@
 # ReadMe - Ai-vian: An Avian Audio Classifier
-```misc/Ai-vian.pdf``` - Early concept slide deck in Ai-vian/misc
+```misc/Ai-vian_concept.pdf``` - Early concept slide deck in Ai-vian/misc
+```misc/Ai-vian_results.pdf``` - End of semester results presentation
+
 ```src/aivian/``` - Pipeline downloading dataset, accessing path, cleaning, building
     - `config.py` feeds `data.py` feeds `clean_df.py` feeds `build_train.py`
 ```notebooks/demo.ipynb``` - Basic Walkthrough
