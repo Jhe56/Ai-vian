@@ -1,7 +1,7 @@
 # ReadMe - Ai-vian: An Avian Audio Classifier
 ```misc/Ai-vian.pdf``` - Early concept slide deck in Ai-vian/misc
 ```src/aivian/``` - Pipeline downloading dataset, accessing path, cleaning, building
-    - data.py -> config.py -> clean_df.py -> build_train.py
+    - `config.py` feeds `data.py` feeds `clean_df.py` feeds `build_train.py`
 ```notebooks/demo.ipynb``` - Basic Walkthrough
 
 ### Installing Dependencies
@@ -31,17 +31,23 @@ The workflow we decided to go with is reflective in `notebooks/demo.ipynb` but t
     5) builder builds a column of paths to recording (`root/cache/Kagglehub/.../x****.mp3`) per row and constructs a column of YAMNET embeddings
         - root is the path that `get_csv_paths` returns to us
     6) columns are added to `az_df` and is saved as `embeddings_df`
-    7) users can run `get_embedding_df()` to return a df to reference in a notebook then train any classification model
+    7) users can run `get_df()` to return a df to reference in a notebook then train any classification model
+
+30 min first run (mostly the Kaggle download)
+YAMNet embedding itself takes ~8 min
 
 ### Filters
 #### Regional - build_train.py 'sf_sac_filter()'
-Most of the features from the original dataset are preserved. However, of our specific samples, we've filtered recordings that were captured in a longitude/latitude spread that captures San Francisco, Sacramento, and Daly City. 
+Most of the features from the original dataset are preserved. However, of our specific samples, keeps recordings that were captured in a longitude/latitude spread that captures San Francisco and Sacramento. 
 
-This is in part to focus on a specific region for our model, but this also reduces the number of clips for our Yamnet model to iterate over (which in total takes about 8 minutes)
+This is in part to focus on a specific region for our model, but this also reduces the number of clips for our Yamnet model to iterate over.
 
 Function also applies a filter to select recordings with a rating of 3.5 or better.
 #### Minimum Recording Count - build_train.py 'min_50_trim()'
 Selects species of bird that have at least 50 unique recordings. This totals us out to about 50 species. (Greatly contributes to reducing the time Yamnet takes to produce scores and embeddings)
+
+Also assists with requiring recordings to be sampled at 16khz due to Yamnet limitations.
+
 #### Train/Test split
 Final size: 2,500 recordings across 50 species, split 70/30 (1,750 train / 750 test)
 ---
@@ -57,7 +63,7 @@ For a pure sound classificationm we build our model on:
 - avg_gap_len - the average length of the gaps between bouts in seconds
 
 ### About Our Model
-Our model of choice for audio classification was google's YAMNET (yet another mobile net) M1 model. And it's called upon in our `Train_DF` class. The model's dependencies are accessible and can be downloaded with methods from tensorflow-hub and Kagglehub; however, tensorflow-hub relies on certain dependencies in tensorflow but isn't always compatible with newer versions. Kagglehub, on the other hand, has no such issues.
+Our model of choice for audio classification was google's YAMNet (built on the MobileNet v1 architecture). And it's called upon in our `Train_DF` class. The model's dependencies are accessible and can be downloaded with methods from tensorflow-hub and Kagglehub; however, tensorflow-hub relies on certain dependencies in tensorflow but isn't always compatible with newer versions. Kagglehub, on the other hand, has no such issues.
 
 1) Performs short-time Fourier transform, and log mel binning, to transform the audio into characterizable spectrograms (2D/frequency over time) for our YAMNET model to create embeddings on.
 2) YAMNET outputs one 1024-dimensional embedding per frame (0.96s windows). Each embedding is a learned summary of the sound in that window rather than a raw frequency measurement.
@@ -74,15 +80,17 @@ While a few of those classifications (bird call, chirping, tweet, etc) can be us
 ###### *or the average across frames (one 1024-dimension array per recording) embedding: (frame, 1024) becomes (1024,)
 
 ---
+### /results
+`baselines.png` is a visual of models trained purely on embeddings
+`compare_models.png` compares models tested against each other trained on Features mentioned above
 
 ### Practical Notes
 - Python 3.13 or newer is required.
 - The first run takes about 30 minutes and downloads a lot of data.
 - .pkl files are gitignored
-- results/lr_model.joblib can be loaded with joblib.load() to skip retraining.
 
 #### About KAGGLEHUB_CACHE in config.py
-- kagglehub caches downloads under ~/.cache/kagglehub by default, which is
+- kagglehub caches downloads under ~/.cache/kagglehub by default
 - Setting the KAGGLEHUB_CACHE env var lets you redirect that
 - cache to:
 -   - /kaggle/input  (implicitly, when running inside an actual Kaggle
@@ -91,4 +99,4 @@ While a few of those classifications (bird call, chirping, tweet, etc) can be us
 -   - a project-local "data/" folder if you don't mind the bloat, e.g. on a
 -     disposable cloud VM
 - Example (bash):
--   export KAGGLEHUB_CACHE=/mnt/external-drive/kagglehub-cache
+```export KAGGLEHUB_CACHE=/mnt/external-drive/kagglehub-cache```
