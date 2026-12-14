@@ -1,4 +1,9 @@
-#### ReadMe to be Updated - Most recently updated 11/11
+# ReadMe - Ai-vian: An Avian Audio Classifier
+```misc/Ai-vian.pdf``` - Early concept slide deck in Ai-vian/misc
+```src/aivian/``` - Pipeline downloading dataset, accessing path, cleaning, building
+    - data.py -> config.py -> clean_df.py -> build_train.py
+```notebooks/demo.ipynb``` - Basic Walkthrough
+
 ### Installing Dependencies
 #### With uv (recommended but not required):
 
@@ -15,8 +20,8 @@ pip install -r requirements.txt
 ```
 Creates and activate a virtual environment, then installs dependencies with pip
 ---
-### Building our Training Data
-The workflow we decided to go with is reflective in `notebooks/test.ipynb` but this section will be a brief overview of the internal processes
+### Building our Dataframe
+The workflow we decided to go with is reflective in `notebooks/demo.ipynb` but this section will be a brief overview of the internal processes
 
 - Initializing our builder `Train_DF()` starts a series of events (first run takes 30 minutes +/-):
     1) calls upon our class from `clean_df` to construct our initial xeno-canto a-z dataframe `az_df`
@@ -26,7 +31,31 @@ The workflow we decided to go with is reflective in `notebooks/test.ipynb` but t
     5) builder builds a column of paths to recording (`root/cache/Kagglehub/.../x****.mp3`) per row and constructs a column of YAMNET embeddings
         - root is the path that `get_csv_paths` returns to us
     6) columns are added to `az_df` and is saved as `embeddings_df`
-    7) users can run `get_embedding_df()` to reference `embeddings_df` in a notebook then train any classification model
+    7) users can run `get_embedding_df()` to return a df to reference in a notebook then train any classification model
+
+### Filters
+#### Regional - build_train.py 'sf_sac_filter()'
+Most of the features from the original dataset are preserved. However, of our specific samples, we've filtered recordings that were captured in a longitude/latitude spread that captures San Francisco, Sacramento, and Daly City. 
+
+This is in part to focus on a specific region for our model, but this also reduces the number of clips for our Yamnet model to iterate over (which in total takes about 8 minutes)
+
+Function also applies a filter to select recordings with a rating of 3.5 or better.
+#### Minimum Recording Count - build_train.py 'min_50_trim()'
+Selects species of bird that have at least 50 unique recordings. This totals us out to about 50 species. (Greatly contributes to reducing the time Yamnet takes to produce scores and embeddings)
+#### Train/Test split
+Final size: 2,500 recordings across 50 species, split 70/30 (1,750 train / 750 test)
+---
+### Features 
+For a pure sound classificationm we build our model on:
+- mean_pooling - the average of our embedding's numerical descriptors of audio in a frame
+- std_pooling - the variation of our audio in a frame
+- bird_to_frames - the fraction of bird frames to the total frames in an audio clip
+- bouts_ps - how many bouts or segments of bird call per second in an audio clip
+    - starts from: weak bird frame to strong bird frame
+    - ends at strong bird frame to weak bird frame
+- avg_bout_len - the average length of our bouts in seconds
+- avg_gap_len - the average length of the gaps between bouts in seconds
+
 ### About Our Model
 Our model of choice for audio classification was google's YAMNET (yet another mobile net) M1 model. And it's called upon in our `Train_DF` class. The model's dependencies are accessible and can be downloaded with methods from tensorflow-hub and Kagglehub; however, tensorflow-hub relies on certain dependencies in tensorflow but isn't always compatible with newer versions. Kagglehub, on the other hand, has no such issues.
 
@@ -37,12 +66,29 @@ Our model of choice for audio classification was google's YAMNET (yet another mo
         ie: "high pitched", "repeating", etc
     - Color Ex: Red is represented in three dimensions of red, green, and blue -> [255, 0, 0]
 
-#### Why are we training a logistic regression model in our test.ipynb notebook?
+#### Why are we training a logistic regression model in our demo.ipynb notebook?
 
-YAMNET can produce embeddings and it can produce scores. Scores are represented as an array with the shape (frames, 521) similar to how our embeddings have the shape (frames, 1024). However each score correlates by index to some class (dog, cat, bird, etc) that's packaged with YAMNET. See also: `notebooks/from_tensorflow/tensorflow_blog.ipynb` Cell 3.  
-
-(this is from my first attempts to understand YAMNET and where I encountered issues with tensorflow_hub before replacing it with Kagglehub)
+YAMNET can produce embeddings and it can produce scores. Scores are represented as an array with the shape (frames, 521) similar to how our embeddings have the shape (frames, 1024). However each score correlates by index to some class (dog, cat, bird, etc) that's packaged with YAMNET.  
 
 While a few of those classifications (bird call, chirping, tweet, etc) can be used to validate moments of sound versus moments of silence, they're not specific enough for us to accurately train and predict species. Hence, why we train our own classification model on the mean across frames embeddings *. Logistic regression happened to be familiar and simple to use.
+###### *or the average across frames (one 1024-dimension array per recording) embedding: (frame, 1024) becomes (1024,)
 
-###### *or the average across frames (one 1024-dimension array per recording) embedding: (frame, 1024) becomes (1024)
+---
+
+### Practical Notes
+- Python 3.13 or newer is required.
+- The first run takes about 30 minutes and downloads a lot of data.
+- .pkl files are gitignored
+- results/lr_model.joblib can be loaded with joblib.load() to skip retraining.
+
+#### About KAGGLEHUB_CACHE in config.py
+- kagglehub caches downloads under ~/.cache/kagglehub by default, which is
+- Setting the KAGGLEHUB_CACHE env var lets you redirect that
+- cache to:
+-   - /kaggle/input  (implicitly, when running inside an actual Kaggle
+-     Notebook -- the dataset is already attached there, see data.py)
+-   - an external drive or a mounted cloud volume when running locally
+-   - a project-local "data/" folder if you don't mind the bloat, e.g. on a
+-     disposable cloud VM
+- Example (bash):
+-   export KAGGLEHUB_CACHE=/mnt/external-drive/kagglehub-cache

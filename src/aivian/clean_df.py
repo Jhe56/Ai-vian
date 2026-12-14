@@ -7,6 +7,7 @@ import re
 class AZ_DF():
 
     def __init__(self):
+        """Initializes """
         csv_paths = get_csv_paths()
         
         NA_STRINGS = [
@@ -21,6 +22,7 @@ class AZ_DF():
         self.xc_nz_df = pd.read_csv(csv_paths["N-Z"], na_values=NA_STRINGS, low_memory=False)
     
     def get_az(self):
+        """orchestrating function to apply cleaning to return df"""
         self.drop()
         self.encode_self()
         self.columns_to_num()
@@ -76,13 +78,13 @@ class AZ_DF():
         return hours, minutes, valid
 
     def drop(self):
-        #Dropping columns with redundant info
+        """Dropping columns with redundant info"""
         drop_list=['title', 'sci_name', 'xc_id', 'url', 'author', 'license', 'file_type']
         self.xc_am_df.drop(drop_list,axis=1,inplace=True)
         self.xc_nz_df.drop(drop_list, axis=1, inplace=True)
 
     def encode_self(self):
-        #using dummies to onehot encode bird seen or not seen -- Nan is marked as not seen 0
+        """using dummies to onehot encode bird seen or not seen -- Nan is marked as not seen 0"""
         self.xc_am_df = pd.concat([self.xc_am_df, pd.get_dummies(self.xc_am_df['bird_seen'], dummy_na=False, prefix="bird_seen", dtype=int)], axis =1)
         self.xc_am_df.drop(['bird_seen'], axis=1, inplace=True)
 
@@ -97,7 +99,7 @@ class AZ_DF():
         self.xc_nz_df.drop(['playback_used'], axis=1, inplace=True)
 
     def columns_to_num(self):
-        # rating 0 = never rated on xeno-canto, not "worst quality" -> NaN
+        """rating 0 = never rated on xeno-canto, not "worst quality" -> NaN"""
         self.xc_am_df["rating"] = self.xc_am_df["rating"].replace(0.0, np.nan)
         self.xc_nz_df["rating"] = self.xc_nz_df["rating"].replace(0.0, np.nan)
 

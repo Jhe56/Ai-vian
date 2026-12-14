@@ -1,7 +1,7 @@
 [project]
 name = "final-project"
 version = "0.1.0"
-description = "Add your description here"
+description = "An Audio Classifier using embeddings from Google's Yamnet and Logistic Regresion"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
